@@ -1,0 +1,567 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TestVoyager — local-first browser test studio</title><meta name="description" content="Free local-first browser test authoring and simulated runs in one file.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' file: data: blob:; frame-src 'self' about: data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta property="og:image" content="assets/social-preview.png"><link rel="icon" href="assets/logo.svg"><style>
+:root{--bg:#100d1f;--panel:#1a1633;--panel2:#241d47;--ink:#f1efff;--mut:#a49fd0;--acc:#f59e0b;--acc2:#38bdf8;--line:#352c63;--ok:#34d399;--bad:#fb7185}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+button,input,select,textarea{font:inherit;color:inherit}button{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:7px 11px;cursor:pointer}button:hover,button:focus-visible{border-color:var(--acc2);outline:2px solid #38bdf855}button.primary{background:var(--acc);color:#2a1a00;border:0;font-weight:700}button.danger{border-color:#7f1d2d}input,select,textarea{background:#0b0918;border:1px solid var(--line);border-radius:8px;padding:7px 9px;width:100%}
+header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line);background:#151129;position:sticky;top:0;z-index:5}header h1{font-size:19px;margin:0}.sp{flex:1}.logo{width:34px;height:34px}
+main{max-width:1500px;margin:auto;padding:12px}.stats{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:12px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px}.stat b{font-size:21px;display:block}
+.grid{display:grid;grid-template-columns:330px 1fr 360px;gap:12px}.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:13px}h2{font-size:14px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:4px 0 10px}
+.row{display:flex;gap:7px;flex-wrap:wrap}.row>*{flex:1}label{font-size:12px;color:var(--mut);display:block;margin:8px 0 3px}.mut{color:var(--mut);font-size:12px}
+.test{display:flex;gap:7px;align-items:center;width:100%;text-align:left;margin:4px 0}.test[aria-selected=true]{border-color:var(--acc2);background:#2b2360}.test span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;border:1px solid var(--line);font-size:11px}.badge.pass{color:var(--ok);border-color:var(--ok)}.badge.fail{color:var(--bad);border-color:var(--bad)}.badge.idle{color:var(--mut)}
+.step{display:grid;grid-template-columns:92px 1fr 1fr auto;gap:6px;margin:6px 0}.empty{border:1px dashed var(--line);border-radius:12px;padding:22px;text-align:center;color:var(--mut)}
+pre{background:#0b0918;border:1px solid var(--line);border-radius:10px;padding:11px;overflow:auto;white-space:pre-wrap;max-height:340px}code{color:#7dd3fc}kbd{background:#0b0918;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px}
+iframe#fixture{width:100%;height:300px;border:1px solid var(--line);border-radius:12px;background:#fff}.bar{height:10px;background:#0b0918;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--ok),var(--acc2));transition:width .3s}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1e1845;border:1px solid var(--acc2);padding:10px 16px;border-radius:99px;opacity:0;pointer-events:none;transition:.25s}.toast.show{opacity:1}
+@media(max-width:1100px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.step{grid-template-columns:1fr 1fr}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style><style id="v3css">button{min-height:38px}input,select,textarea{min-height:38px}.grid>*{min-width:0}
+#profile,#retries{min-width:150px}
+@media(max-width:700px){.row>*{flex:1 1 140px}.bar{flex:1 1 100%!important;order:3}.step{grid-template-columns:1fr 1fr}header label input[type=file]{max-width:240px}}
+</style></head><body>
+<header><img class="logo" src="assets/logo.svg" alt=""><div><h1>TestVoyager</h1><div class="mut">Author &amp; run browser tests locally · free · no install</div></div><div class="sp"></div>
+<button id="runAll" class="primary">▶ Run all (Ctrl+Enter)</button><button id="exportJson">Export JSON</button>
+<label style="margin:0"><span class="mut">Import</span><input id="importJson" type="file" accept="application/json" aria-label="Import JSON suite"></label>
+<button id="exportReport">Export report</button></header>
+<main><section class="stats" id="stats" aria-label="Test statistics"></section>
+<div class="card" style="margin-bottom:12px"><div class="row" style="align-items:center"><span id="passLabel">Pass rate —</span><div class="bar" style="flex:4" role="progressbar" aria-label="Pass rate"><i id="passBar" style="width:0%"></i></div>
+<label style="margin:0;flex:1">Browser profile <select id="profile"><option>Chromium (simulated)</option><option>Firefox (simulated)</option><option>WebKit (simulated)</option><option>Mobile viewport (simulated)</option></select></label>
+<label style="margin:0;flex:1">Retries <select id="retries"><option>0</option><option>1</option><option>2</option></select></label></div></div>
+<div class="grid">
+<section class="card" aria-label="Tests"><h2>Tests</h2>
+<input id="search" type="search" placeholder="Search tests…  ( / )" aria-label="Search tests">
+<label for="filter">Filter by status</label><select id="filter"><option value="">All statuses</option><option value="pass">Passed</option><option value="fail">Failed</option><option value="idle">Not run</option></select>
+<div id="tests" role="listbox" aria-label="Test list" style="margin-top:8px"></div>
+<button id="newTest" class="primary" style="width:100%;margin-top:9px">+ New test (n)</button>
+<button id="seedBtn" style="width:100%;margin-top:7px">Restore demo suite</button></section>
+<section class="card" aria-label="Editor"><h2>Test editor</h2><div id="editor"></div>
+<h2 style="margin-top:16px">Generated code</h2><pre id="code"></pre></section>
+<aside aria-label="Runner"><div class="card"><h2>Demo app under test</h2>
+<iframe id="fixture" title="Demo application under test" sandbox="allow-same-origin allow-scripts"></iframe>
+<p class="mut">Tests run for real against this embedded demo page (same-origin iframe): clicks, typing and assertions execute in your browser. Testing arbitrary external sites needs a real browser-automation driver — see docs/PARITY_AND_LIMITS.md.</p></div>
+<div class="card" style="margin-top:12px"><h2>Run trace</h2><pre id="trace" aria-live="polite">No run yet. Press “Run all”.</pre></div></aside>
+</div>
+<p class="mut">Shortcuts: <kbd>Ctrl/⌘ Enter</kbd> run all · <kbd>/</kbd> search · <kbd>n</kbd> new test · Step actions: goto (reload demo), click, fill, press, expectText, expectVisible, expectCount, wait.</p>
+</main><div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+"use strict";const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const KEY="testvoyager.v1";const uid=()=>Math.random().toString(36).slice(2,9);
+const FIXTURE=`<!doctype html><html lang="en"><head><meta charset="utf-8"><style>body{font:15px system-ui;margin:22px;color:#111}input,button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid #999}button{background:#f59e0b;border:0;font-weight:700;cursor:pointer}li{margin:4px 0}.hidden{display:none}</style></head><body>
+<h1 id="title">Harbor Shop</h1><p id="tagline">Fresh goods, daily.</p>
+<label>Email <input id="email" type="email" placeholder="you@example.test"></label>
+<button id="subscribe">Subscribe</button><p id="msg" role="status"></p>
+<button id="add">Add item</button><ul id="cart"></ul><p>Items: <b id="count">0</b></p>
+<button id="toggle">Toggle details</button><div id="details" class="hidden">Secret details panel</div>
+<script>let n=0;document.querySelector('#subscribe').onclick=()=>{const v=document.querySelector('#email').value;document.querySelector('#msg').textContent=v.includes('@')?'Welcome aboard, '+v:'Please enter a valid email'};
+document.querySelector('#add').onclick=()=>{n++;const li=document.createElement('li');li.textContent='Item '+n;document.querySelector('#cart').appendChild(li);document.querySelector('#count').textContent=n};
+document.querySelector('#toggle').onclick=()=>document.querySelector('#details').classList.toggle('hidden');
+document.querySelector('#email').addEventListener('keydown',e=>{if(e.key==='Enter')document.querySelector('#subscribe').click()});<\/script></body></html></body></html>`;
+function seed(){return{selected:null,profile:"Chromium (simulated)",retries:0,lastRun:null,tests:[
+{id:uid(),name:"Homepage headline is visible",status:"idle",duration:null,steps:[{action:"goto",target:"demo",value:""},{action:"expectText",target:"#title",value:"Harbor Shop"},{action:"expectVisible",target:"#tagline",value:""}]},
+{id:uid(),name:"Subscribe with a valid email",status:"idle",duration:null,steps:[{action:"goto",target:"demo",value:""},{action:"fill",target:"#email",value:"ada@example.test"},{action:"click",target:"#subscribe",value:""},{action:"expectText",target:"#msg",value:"Welcome aboard"}]},
+{id:uid(),name:"Invalid email shows an error",status:"idle",duration:null,steps:[{action:"goto",target:"demo",value:""},{action:"fill",target:"#email",value:"nope"},{action:"press",target:"#email",value:"Enter"},{action:"expectText",target:"#msg",value:"valid email"}]},
+{id:uid(),name:"Cart counts added items",status:"idle",duration:null,steps:[{action:"goto",target:"demo",value:""},{action:"click",target:"#add",value:""},{action:"click",target:"#add",value:""},{action:"expectCount",target:"#cart li",value:"2"},{action:"expectText",target:"#count",value:"2"}]},
+{id:uid(),name:"Details panel toggles",status:"idle",duration:null,steps:[{action:"goto",target:"demo",value:""},{action:"click",target:"#toggle",value:""},{action:"expectVisible",target:"#details",value:""},{action:"expectText",target:"#details",value:"Secret details"}]}]}}
+let state;try{state=JSON.parse(localStorage.getItem(KEY))||seed()}catch{state=seed()}
+if(!state.selected&&state.tests[0])state.selected=state.tests[0].id;
+function save(){localStorage.setItem(KEY,JSON.stringify(state))}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2300)}
+function sel(){return state.tests.find(t=>t.id===state.selected)}
+function render(){save();const passed=state.tests.filter(t=>t.status==="pass").length,failed=state.tests.filter(t=>t.status==="fail").length;
+ const steps=state.tests.reduce((a,t)=>a+t.steps.length,0),rate=state.tests.length?Math.round(passed/state.tests.length*100):0;
+ $("#stats").innerHTML=[[state.tests.length,"Tests"],[steps,"Steps"],[passed,"Passed"],[failed,"Failed"],[rate+"%","Pass rate"],[state.lastRun||"—","Last run"]]
+ .map(([v,l])=>`<div class="stat"><b>${v}</b><span class="mut">${l}</span></div>`).join("");
+ $("#passBar").style.width=rate+"%";$("#passLabel").textContent=`Pass rate ${rate}% (${passed}/${state.tests.length})`;
+ $("#profile").value=state.profile;$("#retries").value=String(state.retries);
+ const q=$("#search").value.toLowerCase(),f=$("#filter").value;
+ const list=state.tests.filter(t=>(!f||t.status===f)&&t.name.toLowerCase().includes(q));
+ $("#tests").innerHTML=list.length?list.map(t=>`<button class="test" role="option" aria-selected="${t.id===state.selected}" data-test="${t.id}"><span>${esc(t.name)}</span>
+ <span class="badge ${t.status}">${t.status==="idle"?"not run":t.status}</span>${t.duration!=null?`<small class="mut">${t.duration}ms</small>`:""}</button>`).join("")
+ :`<div class="empty">No tests match.<br>Clear the search or create a test.</div>`;
+ $$("[data-test]").forEach(b=>b.onclick=()=>{state.selected=b.dataset.test;render()});
+ renderEditor()}
+const ACTIONS=["goto","click","dblclick","hover","fill","type","press","check","uncheck","select","wait","waitFor","expectText","expectVisible","expectHidden","expectCount","expectValue","expectAttribute","expectTitle","expectChecked","expectEnabled","expectDisabled","expectClass","checkA11y"];
+function renderEditor(){const t=sel(),box=$("#editor");
+ if(!t){box.innerHTML=`<div class="empty">No test selected.<br>Create one to start.</div>`;$("#code").textContent="";return}
+ box.innerHTML=`<label for="tName">Test name</label><input id="tName" value="${esc(t.name)}">
+ <div id="steps">${t.steps.map((s,i)=>`<div class="step">
+  <select data-step="${i}" data-field="action" aria-label="Step ${i+1} action">${ACTIONS.map(a=>`<option ${a===s.action?"selected":""}>${a}</option>`).join("")}</select>
+  <input data-step="${i}" data-field="target" value="${esc(s.target)}" placeholder="selector e.g. #email" aria-label="Step ${i+1} target">
+  <input data-step="${i}" data-field="value" value="${esc(s.value)}" placeholder="value / expected" aria-label="Step ${i+1} value">
+  <span><button data-up="${i}" aria-label="Move step up">↑</button><button data-delstep="${i}" class="danger" aria-label="Delete step">✕</button></span></div>`).join("")||'<div class="empty">No steps yet. Add one below.</div>'}</div>
+ <div class="row"><button id="addStep">+ Add step</button><button id="runOne" class="primary">▶ Run this test</button>
+ <button id="dupTest">Duplicate</button><button id="delTest" class="danger">Delete test</button></div>`;
+ $("#tName").addEventListener("input",e=>{t.name=e.target.value;save();renderCode()});
+ $$("[data-step]").forEach(el=>el.addEventListener("input",()=>{t.steps[+el.dataset.step][el.dataset.field]=el.value;save();renderCode()}));
+ $$("[data-delstep]").forEach(b=>b.onclick=()=>{t.steps.splice(+b.dataset.delstep,1);render()});
+ $$("[data-up]").forEach(b=>b.onclick=()=>{const i=+b.dataset.up;if(i>0){[t.steps[i-1],t.steps[i]]=[t.steps[i],t.steps[i-1]];render()}});
+ $("#addStep").onclick=()=>{t.steps.push({action:"expectText",target:"#title",value:""});render()};
+ $("#runOne").onclick=()=>runTests([t]);
+ $("#dupTest").onclick=()=>{const c=JSON.parse(JSON.stringify(t));c.id=uid();c.name+=" copy";c.status="idle";state.tests.push(c);state.selected=c.id;render()};
+ $("#delTest").onclick=()=>{state.tests=state.tests.filter(x=>x!==t);state.selected=state.tests[0]?.id||null;render()};
+ renderCode()}
+function renderCode(){const t=sel();if(!t)return;
+ const needsA11y=t.steps.some(s=>s.action==="checkA11y");
+ const helper=needsA11y?`\nasync function checkA11y(page){\n  const issues=await page.evaluate(()=>{const out=[];\n    if(!document.documentElement.lang)out.push("missing html lang");\n    document.querySelectorAll("img").forEach(i=>{if(!i.alt)out.push("img without alt")});\n    document.querySelectorAll("input").forEach(i=>{if(!i.getAttribute("aria-label")&&!i.closest("label"))out.push("input without label")});\n    document.querySelectorAll("button").forEach(b=>{if(!b.textContent.trim()&&!b.getAttribute("aria-label"))out.push("button without name")});\n    return out});\n  if(issues.length)throw new Error("a11y: "+issues.join("; "));\n}\n`:"";
+ $("#code").textContent=`import { test, expect } from "@playwright/test";\n${helper}\ntest(${JSON.stringify(t.name)}, async ({ page }) => {\n${t.steps.map(codegenLine).join("\n")}\n});`}
+function loadFixture(frame){return new Promise(res=>{const f=frame||$("#fixture");f.onload=()=>res(f.contentDocument);f.srcdoc=(typeof fixtureHTML==="function"?fixtureHTML():FIXTURE)})}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+/*ENGINE-PURE-START*/
+function locatorKind(target){target=String(target||"").trim();
+ if(target.startsWith("text="))return{kind:"text",value:target.slice(5)};
+ if(target.startsWith("role=")){const rest=target.slice(5);const i=rest.indexOf(":");
+   return i>0?{kind:"role",value:rest.slice(0,i),name:rest.slice(i+1)}:{kind:"role",value:rest,name:""}}
+ if(target.startsWith("label="))return{kind:"label",value:target.slice(6)};
+ if(target.startsWith("testid="))return{kind:"testid",value:target.slice(7)};
+ if(target.startsWith("placeholder="))return{kind:"placeholder",value:target.slice(12)};
+ return{kind:"css",value:target}}
+function codegenLocator(target){const l=locatorKind(target);
+ if(l.kind==="text")return`page.getByText(${JSON.stringify(l.value)})`;
+ if(l.kind==="role")return l.name?`page.getByRole(${JSON.stringify(l.value)},{name:${JSON.stringify(l.name)}})`:`page.getByRole(${JSON.stringify(l.value)})`;
+ if(l.kind==="label")return`page.getByLabel(${JSON.stringify(l.value)})`;
+ if(l.kind==="testid")return`page.getByTestId(${JSON.stringify(l.value)})`;
+ if(l.kind==="placeholder")return`page.getByPlaceholder(${JSON.stringify(l.value)})`;
+ return`page.locator(${JSON.stringify(l.value)})`}
+function codegenLine(s){const loc=codegenLocator(s.target);
+ switch(s.action){
+  case"goto":return`  await page.goto(process.env.BASE_URL || "about:blank"); // point BASE_URL at your app`;
+  case"click":return`  await ${loc}.click();`;
+  case"dblclick":return`  await ${loc}.dblclick();`;
+  case"hover":return`  await ${loc}.hover();`;
+  case"fill":return`  await ${loc}.fill(${JSON.stringify(s.value)});`;
+  case"type":return`  await ${loc}.pressSequentially(${JSON.stringify(s.value)});`;
+  case"press":return`  await ${loc}.press(${JSON.stringify(s.value||"Enter")});`;
+  case"check":return`  await ${loc}.check();`;
+  case"uncheck":return`  await ${loc}.uncheck();`;
+  case"select":return`  await ${loc}.selectOption(${JSON.stringify(s.value)});`;
+  case"wait":return`  await page.waitForTimeout(${Number(s.value)||250});`;
+  case"waitFor":return`  await ${loc}.waitFor({state:"visible"});`;
+  case"expectText":return`  await expect(${loc}).toContainText(${JSON.stringify(s.value)});`;
+  case"expectVisible":return`  await expect(${loc}).toBeVisible();`;
+  case"expectHidden":return`  await expect(${loc}).toBeHidden();`;
+  case"expectCount":return`  await expect(${loc}).toHaveCount(${Number(s.value)||0});`;
+  case"expectValue":return`  await expect(${loc}).toHaveValue(${JSON.stringify(s.value)});`;
+  case"expectAttribute":{const[a,v]=(s.value||"").split("=");return`  await expect(${loc}).toHaveAttribute(${JSON.stringify((a||"").trim())},${JSON.stringify((v||"").trim())});`}
+  case"expectTitle":return`  await expect(page).toHaveTitle(new RegExp(${JSON.stringify(s.value)}));`;
+  case"expectChecked":return`  await expect(${loc}).toBeChecked();`;
+  case"expectEnabled":return`  await expect(${loc}).toBeEnabled();`;
+  case"expectDisabled":return`  await expect(${loc}).toBeDisabled();`;
+  case"expectClass":return`  await expect(${loc}).toHaveClass(new RegExp(${JSON.stringify(s.value)}));`;
+  case"checkA11y":return`  await checkA11y(page);`;
+  default:return`  // ${s.action} ${s.target}`}}
+/*ENGINE-PURE-END*/
+function resolveLocator(doc,target){const l=locatorKind(target);const all=[...doc.querySelectorAll("*")];
+ const visText=el=>(el.innerText||el.textContent||"").trim();
+ if(l.kind==="css")return[...doc.querySelectorAll(l.value)];
+ if(l.kind==="testid")return[...doc.querySelectorAll(`[data-testid="${CSS.escape(l.value)}"]`)];
+ if(l.kind==="placeholder")return[...doc.querySelectorAll(`[placeholder="${CSS.escape(l.value)}"]`)];
+ if(l.kind==="label"){const lab=all.find(e=>e.tagName==="LABEL"&&visText(e).includes(l.value));
+   if(!lab)return[];const ctl=lab.htmlFor?doc.getElementById(lab.htmlFor):lab.querySelector("input,select,textarea");
+   return ctl?[ctl]:[]}
+ if(l.kind==="text"){const hits=all.filter(e=>visText(e)===l.value||visText(e).includes(l.value));
+   return hits.filter(e=>!hits.some(o=>o!==e&&e.contains(o)))}
+ if(l.kind==="role"){const roleMap={button:"button,[role=button],input[type=submit],input[type=button]",
+   link:"a[href],[role=link]",heading:"h1,h2,h3,h4,h5,h6,[role=heading]",
+   textbox:"input:not([type=checkbox]):not([type=radio]):not([type=submit]),textarea,[role=textbox]",
+   checkbox:"input[type=checkbox],[role=checkbox]",listitem:"li,[role=listitem]",list:"ul,ol,[role=list]"};
+   let els=[...doc.querySelectorAll(roleMap[l.value]||`[role="${l.value}"]`)];
+   if(l.name)els=els.filter(e=>visText(e).includes(l.name)||(e.getAttribute("aria-label")||"").includes(l.name)||(e.value||"")===l.name);
+   return els}
+ return[]}
+function isVisibleEl(doc,el){if(!el)return false;const cs=doc.defaultView.getComputedStyle(el);
+ const r=el.getBoundingClientRect();
+ return cs.display!=="none"&&cs.visibility!=="hidden"&&cs.opacity!=="0"&&r.width>0&&r.height>0}
+async function autoWait(fn,timeout,label){const t0=Date.now();let last;
+ while(true){try{return await fn()}catch(e){last=e;
+   if(Date.now()-t0>=(timeout||2000))throw new Error((label?label+": ":"")+last.message+" (auto-waited "+(timeout||2000)+"ms)");
+   await sleep(50)}}}
+async function runStep(doc,s){
+ const need=async(actionable)=>autoWait(()=>{
+   const els=resolveLocator(doc,s.target);
+   if(!els.length)throw new Error("not found: "+s.target);
+   if(els.length>1)throw new Error("strict mode: "+s.target+" matched "+els.length+" elements — refine the locator");
+   const el=els[0];
+   if(actionable&&!isVisibleEl(doc,el))throw new Error(s.target+" is not visible");
+   if(actionable&&el.disabled)throw new Error(s.target+" is disabled");
+   return el},2000,s.action+" "+s.target);
+ const assertThat=async(check,label)=>autoWait(()=>{check();return label},2000,label);
+ switch(s.action){
+  case"goto":return"loaded app under test";
+  case"wait":await sleep(Math.min(5000,Number(s.value)||250));return"waited "+(Number(s.value)||250)+"ms";
+  case"waitFor":{const el=await need(true);return"visible: "+s.target}
+  case"click":{const el=await need(true);el.focus&&el.focus();el.click();return"clicked "+s.target}
+  case"dblclick":{const el=await need(true);el.dispatchEvent(new doc.defaultView.MouseEvent("dblclick",{bubbles:true}));el.click();el.click();return"double-clicked "+s.target}
+  case"hover":{const el=await need(true);el.dispatchEvent(new doc.defaultView.MouseEvent("mouseover",{bubbles:true}));return"hovered "+s.target}
+  case"fill":{const el=await need(true);el.focus();el.value=s.value;
+    el.dispatchEvent(new doc.defaultView.Event("input",{bubbles:true}));
+    el.dispatchEvent(new doc.defaultView.Event("change",{bubbles:true}));return`filled ${s.target} = "${s.value}"`}
+  case"type":{const el=await need(true);el.focus();
+    for(const ch of String(s.value)){el.value=(el.value||"")+ch;
+      el.dispatchEvent(new doc.defaultView.KeyboardEvent("keydown",{key:ch,bubbles:true}));
+      el.dispatchEvent(new doc.defaultView.Event("input",{bubbles:true}))}
+    return`typed "${s.value}" into ${s.target}`}
+  case"press":{const el=s.target?await need(false):doc.body;
+    el.dispatchEvent(new doc.defaultView.KeyboardEvent("keydown",{key:s.value||"Enter",bubbles:true}));
+    el.dispatchEvent(new doc.defaultView.KeyboardEvent("keyup",{key:s.value||"Enter",bubbles:true}));
+    return"pressed "+(s.value||"Enter")}
+  case"check":case"uncheck":{const el=await need(true);const want=s.action==="check";
+    if(el.checked!==want)el.click();return s.action+"ed "+s.target}
+  case"select":{const el=await need(true);el.value=s.value;
+    el.dispatchEvent(new doc.defaultView.Event("change",{bubbles:true}));return"selected "+s.value}
+  case"expectText":return assertThat(()=>{const els=resolveLocator(doc,s.target);
+    if(!els.length)throw new Error("not found: "+s.target);
+    if(!els.some(e=>(e.innerText||e.textContent||"").includes(s.value)))
+      throw new Error(`expected "${s.value}" in "${(els[0].innerText||els[0].textContent||"").trim().slice(0,80)}"`)},"text matches");
+  case"expectVisible":return assertThat(()=>{const els=resolveLocator(doc,s.target);
+    if(!els.some(e=>isVisibleEl(doc,e)))throw new Error(s.target+" is not visible")},"visible");
+  case"expectHidden":return assertThat(()=>{const els=resolveLocator(doc,s.target);
+    if(els.some(e=>isVisibleEl(doc,e)))throw new Error(s.target+" is visible, expected hidden")},"hidden");
+  case"expectCount":return assertThat(()=>{const n=resolveLocator(doc,s.target).length;
+    if(n!==Number(s.value))throw new Error(`expected ${s.value} × ${s.target}, found ${n}`)},"count = "+s.value);
+  case"expectValue":return assertThat(()=>{const el=resolveLocator(doc,s.target)[0];
+    if(!el)throw new Error("not found: "+s.target);
+    if(el.value!==s.value)throw new Error(`expected value "${s.value}", got "${el.value}"`)},"value matches");
+  case"expectAttribute":return assertThat(()=>{const el=resolveLocator(doc,s.target)[0];
+    if(!el)throw new Error("not found: "+s.target);
+    const[attr,val]=(s.value||"").split("=");const got=el.getAttribute((attr||"").trim());
+    if(got!==(val||"").trim())throw new Error(`attribute ${attr}="${got}", expected "${(val||"").trim()}"`)},"attribute matches");
+  case"expectTitle":return assertThat(()=>{if(!doc.title.includes(s.value))
+    throw new Error(`title "${doc.title}" does not contain "${s.value}"`)},"title matches");
+  case"expectChecked":return assertThat(()=>{const el=resolveLocator(doc,s.target)[0];
+    if(!el||!el.checked)throw new Error(s.target+" is not checked")},"checked");
+  case"expectEnabled":return assertThat(()=>{const el=resolveLocator(doc,s.target)[0];
+    if(!el||el.disabled)throw new Error(s.target+" is not enabled")},"enabled");
+  case"expectDisabled":return assertThat(()=>{const el=resolveLocator(doc,s.target)[0];
+    if(!el||!el.disabled)throw new Error(s.target+" is not disabled")},"disabled");
+  case"expectClass":return assertThat(()=>{const el=resolveLocator(doc,s.target)[0];
+    if(!el||![...el.classList].some(c=>c.includes(s.value)))throw new Error(s.target+" has no class matching "+s.value)},"class matches");
+  case"checkA11y":{if(typeof window!=="undefined"&&window.__tvA11y){const issues=window.__tvA11y(doc);
+      if(issues.length)throw new Error("a11y issues: "+issues.join("; "));return"a11y clean"}
+    return"a11y (engine loading)"}
+  default:throw new Error("unknown action "+s.action)}}
+async function runOne(t,log,frame){const retries=+state.retries;let lastErr;
+ for(let attempt=0;attempt<=retries;attempt++){const start=performance.now();let doc=await loadFixture(frame);t.traceSteps=[];
+  try{const steps=[...(state.beforeEach||[]),...t.steps];for(const s of steps){if(s.action==="goto")doc=await loadFixture(frame);const r=await runStep(doc,s);t.traceSteps.push({action:s.action,target:s.target,value:s.value,result:r,dom:(doc.body?doc.body.innerText.replace(/\s+/g," ").slice(0,240):"")});log(`  ✓ ${s.action} ${s.target} — ${r}`)}
+   t.status="pass";t.duration=Math.round(performance.now()-start);log(`✓ PASS ${t.name} (${t.duration}ms${attempt?`, attempt ${attempt+1}`:""})`);return true}
+  catch(e){lastErr=e;log(`  ✗ ${e.message}`);if(attempt<retries)log(`  ↻ retry ${attempt+1}/${retries}…`)}}
+ t.status="fail";t.duration=null;log(`✗ FAIL ${t.name}: ${lastErr.message}`);return false}
+async function runTests(list){const only=list.filter(t=>t.only);if(only.length)list=only;list=list.filter(t=>!t.skip);if(!list.length)return toast("No tests to run (all skipped?)");
+ const lines=[`▶ ${list.length} test(s) · ${state.profile} · retries=${state.retries}`];const log=m=>{lines.push(m);$("#trace").textContent=lines.join("\n")};
+ log("");let ok=0;for(const t of list){log("• "+t.name);if(await runOne(t,log))ok++}
+ state.lastRun=new Date().toLocaleTimeString();log(`\nDone: ${ok}/${list.length} passed.`);render();$("#trace").textContent=lines.join("\n");
+ toast(`${ok}/${list.length} tests passed`)}
+function download(name,text,type="application/json"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}
+function exportJSON(){download("testvoyager-suite.json",JSON.stringify(state,null,2));toast("Suite exported")}
+function importJSON(file){file.text().then(txt=>{const d=JSON.parse(txt);if(!Array.isArray(d.tests))throw new Error("bad");state={...seed(),...d};state.selected=state.tests[0]?.id||null;render();toast("Suite imported")}).catch(()=>toast("Import failed: invalid JSON"))}
+function exportReport(){const rows=state.tests.map(t=>`| ${t.name} | ${t.status} | ${t.duration??"—"} | ${t.steps.length} |`).join("\n");
+ download("testvoyager-report.md",`# TestVoyager report\n\nProfile: ${state.profile} · Last run: ${state.lastRun||"never"}\n\n| Test | Status | Duration (ms) | Steps |\n|---|---|---|---|\n${rows}\n\n## Trace\n\n\`\`\`\n${$("#trace").textContent}\n\`\`\`\n`,"text/markdown");toast("Report exported")}
+$("#runAll").onclick=()=>runTests(state.tests);
+$("#exportJson").onclick=exportJSON;$("#exportReport").onclick=exportReport;
+$("#importJson").onchange=e=>e.target.files[0]&&importJSON(e.target.files[0]);
+$("#search").addEventListener("input",render);$("#filter").addEventListener("change",render);
+$("#profile").onchange=e=>{state.profile=e.target.value;save()};$("#retries").onchange=e=>{state.retries=+e.target.value;save()};
+$("#newTest").onclick=newTest;function newTest(){const t={id:uid(),name:"New test "+(state.tests.length+1),status:"idle",duration:null,steps:[{action:"goto",target:"demo",value:""},{action:"expectVisible",target:"#title",value:""}]};state.tests.push(t);state.selected=t.id;render()}
+$("#seedBtn").onclick=()=>{if(confirm("Restore the demo suite?")){state=seed();state.selected=state.tests[0].id;render()}};
+document.addEventListener("keydown",e=>{const tag=document.activeElement.tagName;
+ if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){e.preventDefault();runTests(state.tests);return}
+ if(tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT")return;
+ if(e.key==="/"){e.preventDefault();$("#search").focus()}else if(e.key.toLowerCase()==="n")newTest()});
+$("#fixture").srcdoc=FIXTURE;render();
+</script><script>
+/* ===== TestVoyager Pro upgrade: recorder, data-driven, a11y, snapshots, CI exports ===== */
+(function(){
+"use strict";
+state.history=Array.isArray(state.history)?state.history:[];
+state.mocks=Array.isArray(state.mocks)?state.mocks:[{id:uid(),method:"GET",url:"/api/products",status:200,body:'{"items":3}'}];
+state.baseline=state.baseline||null;
+state.variant=state.variant||"normal";
+state.tests.forEach(t=>{t.tags=t.tags||[];t.priority=t.priority||"normal"});
+["expectValue","expectHidden","expectAttribute","checkA11y"].forEach(a=>{if(!ACTIONS.includes(a))ACTIONS.push(a)});
+function dl(name,text,type){download(name,text,type||"text/plain")}
+function injectMocks(html){
+  const hook=`<script>(function(){const origFetch=window.fetch;
+   window.fetch=async function(url,opts){opts=opts||{};const method=(opts.method||"GET").toUpperCase();
+     const mocks=(window.parent&&window.parent.__tvMocks)?window.parent.__tvMocks():[];
+     const m=mocks.find(x=>x.method===method&&String(url).includes(x.url));
+     if(window.parent&&window.parent.__tvMockLog)window.parent.__tvMockLog(method,String(url),m?m.status:404);
+     if(m)return new Response(m.body,{status:m.status,headers:{"Content-Type":"application/json"}});
+     return origFetch(url,opts)};})();<\/script>`;
+  return html.includes("</body>")?html.replace("</body>",hook+"</body>"):html+hook}
+/* fixture variants: normal / French copy / broken (to prove failures are caught) */
+function fixtureHTML(){
+  if(state.appMode==="custom"&&state.customHTML)return injectMocks(state.customHTML);
+  if(state.variant==="broken")return FIXTURE.replace("Harbor Shop","Harbor Sh0p").replace("Fresh goods, daily.","Fresh goods, maybe.").replace("Welcome aboard","Welcome");
+  if(state.variant==="fr")return FIXTURE.replace("Harbor Shop","Boutique du Port").replace("Fresh goods, daily.","Produits frais, chaque jour.").replace(">Subscribe<",">S'abonner<").replace("Welcome aboard","Bienvenue");
+  return FIXTURE;
+}
+loadFixture=function(frame){return new Promise(res=>{const f=frame||$("#fixture");f.onload=()=>res(f.contentDocument);f.srcdoc=fixtureHTML()})};
+/* extended step actions + friendly selector errors */
+window.__tvA11y=null; /* set after a11yIssues is defined below */
+function a11yIssues(doc){const issues=[];
+  if(!doc.documentElement.lang)issues.push("missing html lang");
+  doc.querySelectorAll("img").forEach(i=>{if(!i.alt)issues.push("img without alt")});
+  doc.querySelectorAll("input").forEach(i=>{const id=i.id;
+    if(!i.getAttribute("aria-label")&&!(id&&doc.querySelector(`label[for="${id}"]`))&&!i.closest("label"))
+      issues.push("input "+(id?"#"+id:"")+" without label")});
+  doc.querySelectorAll("button").forEach(b=>{if(!b.textContent.trim()&&!b.getAttribute("aria-label"))issues.push("button without accessible name")});
+  const heads=[...doc.querySelectorAll("h1,h2,h3,h4")].map(h=>+h.tagName[1]);
+  for(let i=1;i<heads.length;i++)if(heads[i]>heads[i-1]+1)issues.push("heading level skipped");
+  return issues}
+window.__tvA11y=a11yIssues;
+/* run history + flakiness */
+const origRunTests=runTests;
+runTests=async function(list){
+  const started=Date.now();await origRunTests(list);
+  state.history.unshift({at:new Date().toLocaleString(),profile:state.profile,variant:state.variant,
+    total:list.length,passed:list.filter(t=>t.status==="pass").length,
+    duration:Date.now()-started,
+    results:Object.fromEntries(list.map(t=>[t.name,t.status]))});
+  state.history=state.history.slice(0,30);save();refreshPro();
+};
+/* hardened import */
+importJSON=function(file){
+  if(file.size>2_000_000)return toast("Import refused: file over 2 MB");
+  file.text().then(txt=>{const d=JSON.parse(txt,(k,v)=>["__proto__","constructor","prototype"].includes(k)?undefined:v);
+    if(!d||!Array.isArray(d.tests)||d.tests.some(t=>!t||!Array.isArray(t.steps)))throw new Error("bad schema");
+    state={...seed(),...d};state.history=state.history||[];state.mocks=state.mocks||[];
+    const seen=new Set();state.tests.forEach(t=>{if(seen.has(t.id))t.id=uid();seen.add(t.id);t.tags=t.tags||[]});
+    state.selected=state.tests[0]?.id||null;render();refreshPro();toast("Suite imported safely");
+  }).catch(()=>toast("Import failed: invalid or unsafe JSON"))};
+/* ---- Pro panel ---- */
+const main=document.querySelector("main");
+const panel=document.createElement("section");panel.className="card";panel.id="proPanel";panel.style.marginTop="12px";
+panel.innerHTML=`<h2>Pro tools — recorder · data · quality · CI</h2>
+<div class="row">
+<label style="margin:0;flex:1">Fixture variant <select id="variant">
+<option value="normal">Normal demo shop</option><option value="fr">French copy</option><option value="broken">Broken copy (prove failures)</option></select></label>
+<button id="recBtn">⏺ Record steps</button><button id="lintBtn">🧹 Lint suite</button>
+<button id="a11yBtn">♿ A11y audit</button><button id="snapBtn">📸 DOM snapshot</button>
+</div>
+<div class="row" style="margin-top:8px">
+<button id="runFailed">▶ Run failed only</button><button id="runTagged">▶ Run tagged</button>
+<input id="tagFilter" placeholder="tag e.g. smoke" aria-label="Tag filter" style="flex:1">
+<button id="shuffleBtn">🔀 Shuffle order</button>
+</div>
+<div class="grid" style="margin-top:12px;grid-template-columns:1fr 1fr">
+<div><h2>Selected test tags &amp; priority</h2>
+<label for="tagsIn">Tags (comma separated)</label><input id="tagsIn" placeholder="smoke, checkout">
+<label for="prioIn">Priority</label><select id="prioIn"><option>low</option><option>normal</option><option>high</option><option>critical</option></select>
+<button id="saveTags" class="primary" style="width:100%;margin-top:9px">Save tags / priority</button>
+<h2 style="margin-top:16px">Data-driven run (selected test)</h2>
+<label for="dataRows">Rows JSON — use {{name}} placeholders in step values</label>
+<textarea id="dataRows" rows="4">[{"email":"ada@example.test"},{"email":"ben@example.test"}]</textarea>
+<button id="runData" class="primary" style="width:100%;margin-top:9px">▶ Run once per row</button>
+<h2 style="margin-top:16px">Generate a test</h2>
+<div class="row"><button data-gen="form">Form validation</button><button data-gen="cart">Cart flow</button><button data-gen="a11y">A11y + snapshot</button></div>
+</div>
+<div><h2>Run history &amp; flakiness</h2><div id="histOut"></div>
+<h2 style="margin-top:16px">Mock API (simulated)</h2>
+<div class="row"><select id="mockMethod" aria-label="Method"><option>GET</option><option>POST</option></select>
+<input id="mockUrl" value="/api/products" aria-label="Mock URL"><input id="mockStatus" type="number" value="200" aria-label="Status"></div>
+<label for="mockBody">Response body</label><input id="mockBody" value='{"items":3}'>
+<div class="row" style="margin-top:8px"><button id="addMock">Add mock rule</button><button id="tryMock" class="primary">Send simulated request</button></div>
+<pre id="mockOut" style="margin-top:8px">—</pre><div id="mockList"></div>
+</div></div>
+<h2 style="margin-top:16px">CI exports</h2>
+<div class="row"><button id="expJUnit">JUnit XML</button><button id="expHTML">HTML report</button>
+<button id="expCode">Full suite code (.spec.js)</button><button id="expCSV">Results CSV</button></div>
+<div id="proOut" style="margin-top:10px"></div>
+<p class="mut">Honest scope: execution is real against the embedded demo app in your browser. Other browser engines, external sites and video traces need a real runner; viewport presets and fetch mocks here are real but limited to the embedded app — see docs/PARITY_AND_LIMITS.md. Mock rules really intercept fetch() inside the embedded app (see Engine room log); they cannot intercept other sites or browsers.</p>`;
+main.appendChild(panel);
+function flaky(){const byName={};
+  state.history.forEach(h=>Object.entries(h.results||{}).forEach(([n,s])=>{(byName[n]=byName[n]||new Set()).add(s)}));
+  return Object.entries(byName).filter(([,s])=>s.has("pass")&&s.has("fail")).map(([n])=>n)}
+function refreshPro(){
+  $("#variant").value=state.variant;
+  const t=sel();if(t){$("#tagsIn").value=(t.tags||[]).join(", ");$("#prioIn").value=t.priority||"normal"}
+  const fl=flaky();
+  $("#histOut").innerHTML=state.history.length?
+    state.history.slice(0,6).map(h=>`<div class="item"><span>${h.passed}/${h.total} passed · ${esc(h.variant)} · ${h.duration}ms</span><small class="mut">${esc(h.at)}</small></div>`).join("")
+    +(fl.length?`<div class="empty" style="margin-top:7px">⚠️ Flaky (passed and failed across runs): ${fl.map(esc).join(", ")}</div>`:`<div class="mut" style="margin-top:7px">No flaky tests detected in recorded history.</div>`)
+    :`<div class="empty">No runs recorded yet. Run the suite.</div>`;
+  $("#mockList").innerHTML=state.mocks.map(m=>`<div class="item"><span><code>${esc(m.method)} ${esc(m.url)}</code> → ${m.status}</span><button data-delmock="${m.id}" class="danger">✕</button></div>`).join("");
+  $$("[data-delmock]").forEach(b=>b.onclick=()=>{state.mocks=state.mocks.filter(m=>m.id!==b.dataset.delmock);save();refreshPro()});
+}
+$("#variant").onchange=async e=>{state.variant=e.target.value;save();await loadFixture();toast("Fixture variant: "+state.variant)};
+$("#saveTags").onclick=()=>{const t=sel();if(!t)return toast("Select a test first");
+  t.tags=$("#tagsIn").value.split(",").map(s=>s.trim()).filter(Boolean);t.priority=$("#prioIn").value;save();toast("Tags saved: "+(t.tags.join(", ")||"none"))};
+$("#runFailed").onclick=()=>{const l=state.tests.filter(t=>t.status==="fail");l.length?runTests(l):toast("No failed tests")};
+$("#runTagged").onclick=()=>{const tag=$("#tagFilter").value.trim();
+  const l=tag?state.tests.filter(t=>(t.tags||[]).includes(tag)):state.tests.filter(t=>(t.tags||[]).length);
+  l.length?runTests(l):toast("No tests with that tag")};
+$("#shuffleBtn").onclick=()=>{state.tests.sort(()=>Math.random()-.5);render();refreshPro();toast("Order shuffled (seeded runs still sequential — one iframe)")};
+$("#lintBtn").onclick=()=>{const issues=[];
+  state.tests.forEach(t=>{if(!t.steps.length)issues.push(t.name+": no steps");
+    if(t.steps[0]&&t.steps[0].action!=="goto")issues.push(t.name+": first step is not goto");
+    if(!t.steps.some(s=>s.action.startsWith("expect")||s.action==="checkA11y"))issues.push(t.name+": no assertion");
+    t.steps.forEach((s,i)=>{if(s.action!=="goto"&&s.action!=="wait"&&s.action!=="checkA11y"&&!s.target)issues.push(`${t.name} step ${i+1}: empty target`);
+      if(s.action==="expectCount"&&isNaN(Number(s.value)))issues.push(`${t.name} step ${i+1}: expectCount needs a number`)});
+    const names=state.tests.filter(x=>x.name===t.name);if(names.length>1&&names[0]===t)issues.push("duplicate test name: "+t.name)});
+  $("#proOut").innerHTML=issues.length?issues.map(i=>`<div class="item"><span>⚠️ ${esc(i)}</span></div>`).join("")
+    :`<div class="empty">✅ Suite lint clean: every test navigates, asserts, and has valid targets.</div>`};
+$("#a11yBtn").onclick=async()=>{const doc=await loadFixture();const issues=a11yIssues(doc);
+  $("#proOut").innerHTML=issues.length?issues.map(i=>`<div class="item"><span>♿ ${esc(i)}</span></div>`).join("")
+    :`<div class="empty">✅ Accessibility audit clean on the demo app (lang, labels, alt, headings, button names).</div>`};
+function domHash(doc){const txt=doc.body.innerText.replace(/\s+/g," ").trim();
+  let h=0;for(let i=0;i<txt.length;i++)h=(h*31+txt.charCodeAt(i))>>>0;return{hash:h.toString(16),text:txt}}
+$("#snapBtn").onclick=async()=>{const doc=await loadFixture();const cur=domHash(doc);
+  if(!state.baseline){state.baseline={...cur,variant:state.variant,at:new Date().toLocaleString()};save();
+    $("#proOut").innerHTML=`<div class="empty">📸 Baseline DOM snapshot saved (${cur.hash}). Change the fixture variant and snapshot again to compare.</div>`;return}
+  const same=state.baseline.hash===cur.hash;
+  $("#proOut").innerHTML=`<div class="empty">${same?"✅ DOM snapshot matches baseline ("+cur.hash+").":"⚠️ DOM changed vs baseline "+state.baseline.hash+" → "+cur.hash+" ("+state.baseline.variant+" → "+state.variant+")."}<br><button id="snapReset">Reset baseline</button></div>`;
+  $("#snapReset").onclick=()=>{state.baseline=null;save();$("#snapBtn").click()}};
+let recording=false;
+$("#recBtn").onclick=async()=>{const t=sel();if(!t)return toast("Select a test first");
+  if(recording){recording=false;$("#recBtn").textContent="⏺ Record steps";toast("Recording stopped");return}
+  const doc=await loadFixture();recording=true;$("#recBtn").textContent="⏹ Stop recording";
+  toast("Recording: click / type in the demo app…");
+  const selector=el=>el.dataset&&el.dataset.testid?"testid="+el.dataset.testid:el.id?"#"+el.id:(el.tagName==="BUTTON"&&el.textContent.trim()?"role=button:"+el.textContent.trim().slice(0,40):el.tagName.toLowerCase());
+  doc.addEventListener("click",e=>{if(!recording)return;const el=e.target.closest("button,a,input");
+    if(el){t.steps.push({action:"click",target:selector(el),value:""});save();render();refreshPro()}},true);
+  doc.addEventListener("change",e=>{if(!recording)return;const el=e.target;
+    if(el.tagName==="INPUT"){t.steps.push({action:"fill",target:selector(el),value:el.value});save();render();refreshPro()}},true)};
+$("#runData").onclick=async()=>{const t=sel();if(!t)return toast("Select a test first");
+  let rows;try{rows=JSON.parse($("#dataRows").value)}catch{return toast("Rows must be JSON")}
+  if(!Array.isArray(rows)||!rows.length)return toast("Rows must be a non-empty array");
+  const clones=rows.map((row,i)=>{const c=JSON.parse(JSON.stringify(t));c.id=uid();c.name=t.name+" [row "+(i+1)+"]";c.status="idle";
+    c.steps.forEach(s=>{Object.entries(row).forEach(([k,v])=>{s.value=String(s.value).split("{{"+k+"}}").join(v);s.target=String(s.target).split("{{"+k+"}}").join(v)})});return c});
+  await runTests(clones);
+  $("#proOut").innerHTML=clones.map(c=>`<div class="item"><span>${c.status==="pass"?"✅":"❌"} ${esc(c.name)}</span><small class="mut">${c.duration??"—"}ms</small></div>`).join("")};
+$$("[data-gen]").forEach(b=>b.onclick=()=>{const kind=b.dataset.gen;const t={id:uid(),status:"idle",duration:null,tags:["generated"],priority:"normal",name:"",steps:[]};
+  if(kind==="form"){t.name="Generated: form validation";t.steps=[{action:"goto",target:"demo",value:""},{action:"fill",target:"#email",value:"bad"},{action:"click",target:"#subscribe",value:""},{action:"expectText",target:"#msg",value:"valid email"},{action:"fill",target:"#email",value:"ada@example.test"},{action:"click",target:"#subscribe",value:""},{action:"expectText",target:"#msg",value:"Welcome aboard"},{action:"expectValue",target:"#email",value:"ada@example.test"}]}
+  else if(kind==="cart"){t.name="Generated: cart flow";t.steps=[{action:"goto",target:"demo",value:""},{action:"expectCount",target:"#cart li",value:"0"},{action:"click",target:"#add",value:""},{action:"expectCount",target:"#cart li",value:"1"},{action:"expectText",target:"#count",value:"1"}]}
+  else{t.name="Generated: a11y + visibility";t.steps=[{action:"goto",target:"demo",value:""},{action:"checkA11y",target:"",value:""},{action:"expectVisible",target:"#title",value:""},{action:"expectHidden",target:"#details",value:""}]}
+  state.tests.push(t);state.selected=t.id;render();refreshPro();toast("Test generated")});
+$("#addMock").onclick=()=>{state.mocks.push({id:uid(),method:$("#mockMethod").value,url:$("#mockUrl").value.trim(),status:+$("#mockStatus").value||200,body:$("#mockBody").value});save();refreshPro();toast("Mock rule added")};
+$("#tryMock").onclick=()=>{const m=state.mocks.find(x=>x.method===$("#mockMethod").value&&x.url===$("#mockUrl").value.trim());
+  $("#mockOut").textContent=m?`HTTP ${m.status}\n${m.body}`:"HTTP 404\n{\"error\":\"no mock matched\"} (simulated)"};
+$("#expJUnit").onclick=()=>{const fails=state.tests.filter(t=>t.status==="fail").length;
+  const xml=`<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="TestVoyager" tests="${state.tests.length}" failures="${fails}">\n`
+  +state.tests.map(t=>`  <testcase name="${esc(t.name)}" time="${(t.duration||0)/1000}">${t.status==="fail"?"<failure message=\"failed\"/>":""}</testcase>`).join("\n")+"\n</testsuite>\n";
+  dl("testvoyager-junit.xml",xml,"application/xml")};
+$("#expHTML").onclick=()=>{const rows=state.tests.map(t=>`<tr><td>${esc(t.name)}</td><td>${t.status}</td><td>${t.duration??"—"}</td><td>${(t.tags||[]).join(", ")}</td></tr>`).join("");
+  dl("testvoyager-report.html",`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>TestVoyager report</title><style>body{font-family:system-ui;margin:32px}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:8px}</style></head><body><h1>TestVoyager report</h1><p>Profile: ${esc(state.profile)} · Variant: ${esc(state.variant)} · Last run: ${esc(state.lastRun||"never")}</p><table><tr><th>Test</th><th>Status</th><th>ms</th><th>Tags</th></tr>${rows}</table><h2>Trace</h2><pre>${esc($("#trace").textContent)}</pre></body></html>`,"text/html")};
+$("#expCode").onclick=()=>{const body=state.tests.map(t=>{const prev=state.selected;state.selected=t.id;renderCode();const code=$("#code").textContent;state.selected=prev;return code}).join("\n\n");
+  render();dl("testvoyager.spec.js","// Generated by TestVoyager — run with Playwright Test, BASE_URL set to your app\n"+body+"\n","text/javascript")};
+$("#expCSV").onclick=()=>dl("testvoyager-results.csv","name,status,duration_ms,tags,priority\n"+state.tests.map(t=>[t.name,t.status,t.duration??"", (t.tags||[]).join("|"),t.priority||""].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n"),"text/csv");
+document.addEventListener("click",e=>{if(e.target.closest("[data-test]"))setTimeout(refreshPro,0)});
+window.__tv={fixtureHTML,a11yIssues,flaky,refreshPro,injectMocks};
+render();refreshPro();
+})();
+
+</script>
+<script>
+/* ===== TestVoyager Engine room v3: your app, mocks, workers, hooks, trace ===== */
+(function(){
+"use strict";
+state.appMode=state.appMode||"demo";state.customHTML=state.customHTML||"";
+state.beforeEach=Array.isArray(state.beforeEach)?state.beforeEach:[];
+state.viewport=state.viewport||"desktop";state.workers=state.workers||1;
+window.__tvMocks=()=>state.mocks||[];
+const mockLog=[];
+window.__tvMockLog=(method,url,status)=>{mockLog.unshift({method,url,status,at:new Date().toLocaleTimeString()});
+ const el=$("#mockLogOut");if(el)el.textContent=mockLog.slice(0,8).map(m=>`${m.at} ${m.method} ${m.url} → ${m.status}`).join("\n")};
+const main=document.querySelector("main");
+const panel=document.createElement("section");panel.className="card";panel.id="enginePanel";panel.style.marginTop="12px";
+panel.innerHTML=`<h2>Engine room — your app · workers · hooks · trace</h2>
+<div class="grid" style="grid-template-columns:1fr 1fr">
+<div><h2>App under test</h2>
+<div class="row"><button id="appDemo">Demo shop</button><button id="appCustom" class="primary">Use my HTML below</button></div>
+<label for="customHtml">Your page HTML (runs sandboxed in the iframe, fetch mocks apply)</label>
+<textarea id="customHtml" rows="7" placeholder="<!doctype html><html lang=en>…paste a page, or import a .html file…"></textarea>
+<label for="htmlFile">Import .html file (≤500 KB)</label><input id="htmlFile" type="file" accept=".html,text/html">
+<div class="row" style="margin-top:8px">
+<label style="margin:0;flex:1">Viewport (real iframe size) <select id="viewportSel">
+<option value="desktop">Desktop (full × 300)</option><option value="tablet">Tablet 768×600</option><option value="mobile">Mobile 390×640</option></select></label>
+<label style="margin:0;flex:1">Workers (parallel iframes) <select id="workersSel"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+</div>
+<button id="runParallel" class="primary" style="width:100%;margin-top:9px">▶ Run suite (parallel workers)</button>
+<p class="mut">Locators: CSS, <code>text=…</code>, <code>role=button:Subscribe</code>, <code>label=Email</code>, <code>testid=…</code>, <code>placeholder=…</code> — with strict-mode checks and 2s auto-wait on actions &amp; assertions. Generated code targets the real Playwright Test API; set <code>BASE_URL</code> to run it against your deployed app.</p>
+</div>
+<div><h2>Hooks &amp; annotations</h2>
+<label for="beforeEachIn">beforeEach steps — one per line: <code>action target value</code></label>
+<textarea id="beforeEachIn" rows="3" placeholder="goto demo&#10;expectVisible #title"></textarea>
+<div class="row" style="margin-top:8px"><button id="saveHooks">Save beforeEach</button>
+<button id="toggleSkip">Toggle skip (selected)</button><button id="toggleOnly">Toggle only (selected)</button></div>
+<div id="annOut" class="mut" style="margin-top:6px"></div>
+<h2 style="margin-top:16px">Mock request log (real fetch interception in iframe)</h2>
+<pre id="mockLogOut">No fetch calls from the app under test yet. In custom HTML, call fetch("/api/products") — matching mock rules answer it.</pre>
+<h2 style="margin-top:16px">Trace viewer (selected test, last run)</h2>
+<div id="traceOut"><div class="empty">Run a test, then inspect per-step DOM snapshots here.</div></div>
+<div class="row" style="margin-top:8px"><button id="traceDl">Download trace JSON</button><button id="shotBtn">📸 Screenshot app (PNG)</button></div>
+</div></div>`;
+main.appendChild(panel);
+const applyViewport=()=>{const f=$("#fixture");
+ if(state.viewport==="mobile"){f.style.width="390px";f.style.maxWidth="100%";f.style.height="640px"}
+ else if(state.viewport==="tablet"){f.style.width="768px";f.style.maxWidth="100%";f.style.height="600px"}
+ else{f.style.width="100%";f.style.height="300px"}};
+function refreshEngine(){
+ $("#customHtml").value=state.customHTML||"";
+ $("#viewportSel").value=state.viewport;$("#workersSel").value=String(state.workers);
+ $("#beforeEachIn").value=state.beforeEach.map(s=>[s.action,s.target,s.value].join(" ").trim()).join("\n");
+ const t=sel();
+ $("#annOut").textContent=t?`Selected: ${t.name} ${t.skip?"· ⏭ skipped":""}${t.only?"· 🎯 only":""}`:"";
+ const steps=t&&t.traceSteps;
+ $("#traceOut").innerHTML=steps&&steps.length?steps.map((s,i)=>`<div class="item"><span>${i+1}. <code>${esc(s.action)} ${esc(s.target)}</code> — ${esc(s.result)}<div class="mut">DOM: ${esc(s.dom.slice(0,140))}</div></span></div>`).join("")
+  :`<div class="empty">No trace for the selected test yet.</div>`;
+ applyViewport()}
+$("#appDemo").onclick=async()=>{state.appMode="demo";save();await loadFixture();toast("Demo shop active")};
+$("#appCustom").onclick=async()=>{const html=$("#customHtml").value.trim();
+ if(!html)return toast("Paste your HTML first (or import a file)");
+ if(html.length>500_000)return toast("HTML over 500 KB refused");
+ state.customHTML=html;state.appMode="custom";save();await loadFixture();
+ toast("Your app is now under test — steps, recorder and mocks apply to it")};
+$("#htmlFile").onchange=e=>{const f=e.target.files[0];if(!f)return;
+ if(f.size>500_000)return toast("File over 500 KB refused");
+ f.text().then(t=>{$("#customHtml").value=t;$("#appCustom").click()})};
+$("#viewportSel").onchange=e=>{state.viewport=e.target.value;save();applyViewport();toast("Viewport: "+state.viewport)};
+$("#workersSel").onchange=e=>{state.workers=+e.target.value;save()};
+$("#saveHooks").onclick=()=>{state.beforeEach=$("#beforeEachIn").value.split("\n").map(l=>l.trim()).filter(Boolean)
+ .map(l=>{const parts=l.split(/\s+/);return{action:parts[0],target:parts[1]||"",value:parts.slice(2).join(" ")}});
+ save();toast(state.beforeEach.length+" beforeEach step(s) saved — they run before every test")};
+$("#toggleSkip").onclick=()=>{const t=sel();if(!t)return;t.skip=!t.skip;render();refreshEngine();toast(t.name+(t.skip?" skipped":" un-skipped"))};
+$("#toggleOnly").onclick=()=>{const t=sel();if(!t)return;t.only=!t.only;render();refreshEngine();toast(t.name+(t.only?" marked only":" only removed"))};
+$("#runParallel").onclick=async()=>{
+ let list=state.tests.filter(t=>t.only);if(!list.length)list=state.tests;
+ list=list.filter(t=>!t.skip);if(!list.length)return toast("Nothing to run");
+ const workers=Math.min(state.workers||1,list.length);
+ const lines=[`▶ ${list.length} test(s) · ${workers} worker(s) · ${state.appMode} app`];
+ const log=m=>{lines.push(m);$("#trace").textContent=lines.join("\n")};
+ const pool=[];const frames=[];
+ for(let i=0;i<workers;i++){const f=document.createElement("iframe");
+   f.setAttribute("sandbox","allow-same-origin allow-scripts");f.style.cssText="position:fixed;left:-10000px;top:0;width:900px;height:700px;border:0";
+   f.title="worker "+(i+1);document.body.appendChild(f);frames.push(f);pool.push(f)}
+ const queue=[...list];let ok=0;const started=Date.now();
+ async function worker(frame){while(queue.length){const t=queue.shift();
+   log("• "+t.name);if(await runOne(t,log,frame))ok++}}
+ await Promise.all(frames.map(worker));
+ frames.forEach(f=>f.remove());
+ state.lastRun=new Date().toLocaleTimeString();
+ state.history.unshift({at:new Date().toLocaleString(),profile:state.profile+" · "+workers+"w",variant:state.variant,
+   total:list.length,passed:ok,duration:Date.now()-started,
+   results:Object.fromEntries(list.map(t=>[t.name,t.status]))});
+ state.history=state.history.slice(0,30);
+ log(`\nDone: ${ok}/${list.length} passed in ${Date.now()-started}ms with ${workers} worker(s).`);
+ render();if(window.__tv)window.__tv.refreshPro();refreshEngine();
+ $("#trace").textContent=lines.join("\n");toast(`${ok}/${list.length} passed (${workers} workers)`)};
+$("#traceDl").onclick=()=>{const t=sel();if(!t||!t.traceSteps)return toast("Run the selected test first");
+ download("testvoyager-trace.json",JSON.stringify({test:t.name,status:t.status,duration:t.duration,steps:t.traceSteps,mockLog},null,2))};
+$("#shotBtn").onclick=async()=>{try{
+  const doc=$("#fixture").contentDocument;const w=doc.documentElement.scrollWidth,h=Math.min(1600,doc.documentElement.scrollHeight);
+  const clone=doc.documentElement.cloneNode(true);
+  clone.setAttribute("xmlns","http://www.w3.org/1999/xhtml");
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(clone)}</foreignObject></svg>`;
+  const img=new Image();
+  await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;
+    img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg)});
+  const c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(img,0,0);
+  c.toBlob(b=>{if(b){download("testvoyager-app.png",b);toast("Screenshot saved")}else toast("Screenshot blocked by browser — trace JSON still works")});
+ }catch(e){toast("Screenshot not possible for this page — use trace JSON")}};
+document.addEventListener("click",e=>{if(e.target.closest("[data-test]"))setTimeout(refreshEngine,0)});
+const origRunTests2=runTests;
+runTests=async function(list){await origRunTests2(list);refreshEngine()};
+refreshEngine();
+})();
+</script>
+</body></html>
