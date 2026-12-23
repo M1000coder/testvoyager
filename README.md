@@ -1,12 +1,12 @@
 # TestVoyager
 
-![TestVoyager hero](assets/hero.png)
+![TestVoyager hero](assets/hero.svg)
 
 **Tests that actually voyage — author, record and really run browser tests against a live demo app, then export code and CI reports.**
 
 Free forever (MIT) · No account · No build step · No tracking · Your data stays in your browser.
 
-![TestVoyager logo](assets/logo.png)
+![TestVoyager logo](assets/logo.svg)
 
 ## Quick start
 
@@ -47,10 +47,8 @@ One self-contained `index.html`: inline CSS + vanilla JS. Tests are JSON step li
 ```
 .
 ├── index.html                  # the entire application (HTML + CSS + JS)
-├── assets/hero.png             # original hero artwork (1600×900)
-├── assets/logo.png             # original logo (512×512)
-├── assets/logo.svg             # original vector logo
-├── assets/social-preview.png   # social preview (1280×640)
+├── assets/hero.svg             # original hero artwork (vector, 1600×900) — also used as social preview
+├── assets/logo.svg             # original logo (vector)
 ├── docs/PARITY_AND_LIMITS.md   # honest capability comparison
 ├── tests/test.mjs              # Node test suite (no dependencies)
 ├── LICENSE                     # MIT
